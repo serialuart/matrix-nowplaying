@@ -1,0 +1,15 @@
+[account]
+homeserver = "https://example.org"
+user_id = "@username:example.org"
+password = "meow"
+
+[players]
+## (no values - uses all players)
+## (allowlist takes precedence over denylist)
+# allowlist = ["org.mpris.MediaPlayer2.strawberry"]
+# denylist = [ ... ]
+
+[status]
+emoji = "🎵"
+# see Metadata class for supported metadata
+format = "#np: {artist} - {title}"

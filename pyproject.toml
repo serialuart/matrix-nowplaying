@@ -1,0 +1,24 @@
+[project]
+name = "matrix-nowplaying"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Artur Weber", email = "me@uart.sh" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "aiofiles>=25.1.0",
+    "dbus-fast>=5.2.0",
+    "matrix-nio>=0.26.0",
+]
+
+[project.scripts]
+matrix-nowplaying = "matrix_nowplaying:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
