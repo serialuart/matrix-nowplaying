@@ -144,6 +144,11 @@ AsyncFuncType = Callable[..., Awaitable[Any]]
 STATUS_FIELD = "org.matrix.msc4426.status"
 
 
+def log(message: str):
+    """Print a message."""
+    print(message)
+
+
 class PlaybackStatus(enum.StrEnum):
     PLAYING = "Playing"
     PAUSED = "Paused"
@@ -340,10 +345,14 @@ class PlayerWatcher:
 
     async def on_metadata_change(self, metadata: Metadata):
         """Called whenever the track metadata changes."""
+        log(f"PW {self.name}: Metadata changed ({metadata})")
+
         await self.manager.on_metadata_change(self, metadata)
 
     async def on_playback_status_change(self, new_state: PlaybackStatus):
         """Called whenever the playback status changes."""
+        log(f"PW {self.name}: Playback status changed ({new_state})")
+
         await self.manager.on_playback_status_change(self, new_state)
 
     async def start(self):
@@ -452,7 +461,7 @@ class PlayerManager:
                         del self.players[name]
                 else:
                     # Empty old owner = player has been created
-                    if not old_owner:
+                    if not old_owner and self.name_is_managed(name):
                         self.players[name] = PlayerWatcher(name, self.bus, self)
                         await self.players[name].start()
 
@@ -479,14 +488,12 @@ class NowPlaying:
     last_status: str | None
     last_emoji: str | None
 
-    cached_playback_status: PlaybackStatus | None
-    cached_metadata: Metadata | None
+    prev_playback_status: PlaybackStatus | None
 
     def __init__(self):
         self.last_status = None
         self.last_emoji = None
-        self.cached_playback_status = None
-        self.cached_metadata = None
+        self.prev_playback_status = None
 
     async def main(self):
         """Main program setup and loop."""
@@ -507,7 +514,11 @@ class NowPlaying:
         pm.callbacks["on_playback_status_change"] = self.on_playback_status_change
         pm.callbacks["on_metadata_change"] = self.on_metadata_change
 
+        log("Saving current status...")
         self.last_status, self.last_emoji = await self.mc.get_status_and_emoji()
+        log(f"  {self.last_emoji} {self.last_status}")
+
+        log("Listening to player notifications.")
 
         # Main loop
         await bus.wait_for_disconnect()
@@ -545,11 +556,15 @@ class NowPlaying:
         """Set the status from metadata and placeholder."""
 
         if playback_status == PlaybackStatus.PLAYING:
-            if self.cached_playback_status != PlaybackStatus.PLAYING:
+            if self.prev_playback_status != PlaybackStatus.PLAYING:
+                log("Not playing -> playing, saving last status...")
                 self.last_status, self.last_emoji = await self.mc.get_status_and_emoji()
+                log(f"  Saved: {self.last_emoji} {self.last_status}")
 
             status = self.parse_status(metadata)
             emoji = self.config["status"].get("emoji")
+
+            log(f"Setting new status: {emoji} {status}")
 
             await self.mc.set_status(status, emoji)
         else:
@@ -557,6 +572,7 @@ class NowPlaying:
 
     async def restore_last_status(self):
         """Restore the previous status."""
+        log(f"Restoring to previous status ({self.last_emoji} {self.last_status})")
         if self.last_status is None:
             await self.mc.delete_status()
         else:
@@ -565,21 +581,15 @@ class NowPlaying:
     async def on_playback_status_change(
         self, pw: PlayerWatcher, new_status: PlaybackStatus
     ):
-        if not self.cached_metadata:
-            self.cached_metadata = await pw.get_metadata()
+        await self.set_status(new_status, await pw.get_metadata())
 
-        await self.set_status(new_status, self.cached_metadata)
-
-        self.cached_playback_status = new_status
+        self.prev_playback_status = new_status
 
     async def on_metadata_change(self, pw: PlayerWatcher, metadata: Metadata):
-        if not self.cached_playback_status:
-            self.cached_playback_status = await pw.get_playback_status()
+        await self.set_status(await pw.get_playback_status(), metadata)
 
-        if self.cached_playback_status:
-            await self.set_status(self.cached_playback_status, metadata)
-
-        self.cached_metadata = metadata
+        if self.prev_playback_status is None:
+            self.prev_playback_status = await pw.get_playback_status()
 
 
 def main():
