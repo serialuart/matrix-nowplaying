@@ -433,11 +433,11 @@ class PlayerManager:
     def name_is_managed(self, name: str) -> bool:
         """Check whether the player should be watched or ignored."""
 
-        if self.config.get("allowlist"):
-            return name in self.config["allowlist"]
+        if self.config.get("players", {}).get("allowlist"):
+            return name in self.config["players"]["allowlist"]
 
-        if self.config.get("denylist"):
-            return name not in self.config["denylist"]
+        if self.config.get("players", {}).get("denylist"):
+            return name not in self.config["players"]["denylist"]
 
         return True
 
@@ -461,7 +461,7 @@ class PlayerManager:
                         del self.players[name]
                 else:
                     # Empty old owner = player has been created
-                    if not old_owner and self.name_is_managed(name):
+                    if (not old_owner) and self.name_is_managed(name):
                         self.players[name] = PlayerWatcher(name, self.bus, self)
                         await self.players[name].start()
 
