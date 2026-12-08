@@ -1,4 +1,5 @@
 """matrix_nowplaying - show what you're playing in your MSC4426 status."""
+
 import asyncio
 import enum
 import json
@@ -90,7 +91,9 @@ class NioAsyncClient(AsyncClient):
     async def set_profile_field(self, key: str, value: str | dict):
         """Set a field on the user's profile."""
 
-        def _api_profile_set_field(access_token: str, user_id: str, key: str, value: str | dict):
+        def _api_profile_set_field(
+            access_token: str, user_id: str, key: str, value: str | dict
+        ):
             query_parameters = {"access_token": access_token}
             content = {key: value}
             path = ["profile", user_id, key]
@@ -181,7 +184,6 @@ class Metadata:
         "mpris:trackid": "mpris_trackid",
         "mpris:length": "length",
         "mpris:artUrl": "art_url",
-
         "xesam:album": "album",
         "xesam:albumArtist": "album_artist",
         "xesam:artist": "artist",
@@ -287,7 +289,7 @@ class MatrixClient:
         else:
             client = NioAsyncClient(
                 homeserver=config["account"]["homeserver"],
-                user=config["account"]["user_id"]
+                user=config["account"]["user_id"],
             )
             resp = await client.login(
                 config["account"]["password"], device_name="matrix_nowplaying"
@@ -317,7 +319,9 @@ class MatrixClient:
 
     async def set_status(self, status: str, emoji: str | None = None):
         """Set the MSC4426 status fields."""
-        await self.client.set_profile_field(STATUS_FIELD, {"text": status, "emoji": emoji or ""})
+        await self.client.set_profile_field(
+            STATUS_FIELD, {"text": status, "emoji": emoji or ""}
+        )
 
     async def delete_status(self):
         """Clear the MSC4426 status fields."""
@@ -345,21 +349,27 @@ class PlayerWatcher:
     async def start(self):
         """Set up the PlayerWatcher."""
 
-        self.introspection = await self.bus.introspect(self.name, '/org/mpris/MediaPlayer2')
-        self.proxy_object = self.bus.get_proxy_object(self.name, '/org/mpris/MediaPlayer2', self.introspection)
-        self.interface_prop = self.proxy_object.get_interface('org.freedesktop.DBus.Properties')
-        self.interface_player = self.proxy_object.get_interface('org.mpris.MediaPlayer2.Player')
+        self.introspection = await self.bus.introspect(
+            self.name, "/org/mpris/MediaPlayer2"
+        )
+        self.proxy_object = self.bus.get_proxy_object(
+            self.name, "/org/mpris/MediaPlayer2", self.introspection
+        )
+        self.interface_prop = self.proxy_object.get_interface(
+            "org.freedesktop.DBus.Properties"
+        )
+        self.interface_player = self.proxy_object.get_interface(
+            "org.mpris.MediaPlayer2.Player"
+        )
 
         async def on_properties_changed(_name, changed, _invalidated):
             for prop_name, variant in changed.items():
                 if prop_name == "Metadata":
                     await self.on_metadata_change(Metadata.from_variant(variant))
                 elif prop_name == "PlaybackStatus":
-                    await self.on_playback_status_change(
-                        PlaybackStatus(variant.value)
-                    )
+                    await self.on_playback_status_change(PlaybackStatus(variant.value))
 
-        self.interface_prop.on_properties_changed(on_properties_changed)  # ty: ignore[unresolved-attribute]
+        self.interface_prop.on_properties_changed(on_properties_changed)  # ty: ignore[missing-attribute]
 
     async def stop(self):
         """Stop the PlayerWatcher."""
@@ -368,14 +378,14 @@ class PlayerWatcher:
     async def get_metadata(self) -> Metadata:
         """Get the metadata of the currently playing track."""
 
-        metadata = await self.interface_player.get_metadata()  # ty: ignore[unresolved-attribute]
+        metadata = await self.interface_player.get_metadata()  # ty: ignore[missing-attribute]
 
         return Metadata.from_variant_dict(metadata)
 
     async def get_playback_status(self) -> PlaybackStatus:
         """Get the playback status."""
 
-        playback_status = await self.interface_player.get_playback_status()  # ty: ignore[unresolved-attribute]
+        playback_status = await self.interface_player.get_playback_status()  # ty: ignore[missing-attribute]
 
         return PlaybackStatus(playback_status)
 
@@ -425,12 +435,16 @@ class PlayerManager:
     async def watch_players(self):
         """Set up a background task to watch for newly-appearing players."""
 
-        introspection = await self.bus.introspect('org.freedesktop.DBus', '/org/freedesktop/DBus')
-        proxy_object = self.bus.get_proxy_object('org.freedesktop.DBus', '/org/freedesktop/DBus', introspection)
-        interface = proxy_object.get_interface('org.freedesktop.DBus')
+        introspection = await self.bus.introspect(
+            "org.freedesktop.DBus", "/org/freedesktop/DBus"
+        )
+        proxy_object = self.bus.get_proxy_object(
+            "org.freedesktop.DBus", "/org/freedesktop/DBus", introspection
+        )
+        interface = proxy_object.get_interface("org.freedesktop.DBus")
 
         async def _on_name_owner_changed(name: str, old_owner: str, new_owner: str):
-            if name.startswith('org.mpris.MediaPlayer2'):
+            if name.startswith("org.mpris.MediaPlayer2"):
                 if name in self.players:
                     # Empty new owner = player has been destroyed
                     if not new_owner:
@@ -442,13 +456,15 @@ class PlayerManager:
                         self.players[name] = PlayerWatcher(name, self.bus, self)
                         await self.players[name].start()
 
-        interface.on_name_owner_changed(_on_name_owner_changed)  # ty: ignore[unresolved-attribute]
+        interface.on_name_owner_changed(_on_name_owner_changed)  # ty: ignore[missing-attribute]
 
     async def on_metadata_change(self, pw: PlayerWatcher, metadata: Metadata):
         """Called whenever the track metadata changes."""
         await self.callbacks["on_metadata_change"](pw, metadata)
 
-    async def on_playback_status_change(self, pw: PlayerWatcher, new_state: PlaybackStatus):
+    async def on_playback_status_change(
+        self, pw: PlayerWatcher, new_state: PlaybackStatus
+    ):
         """Called whenever the playback status changes."""
         await self.callbacks["on_playback_status_change"](pw, new_state)
 
@@ -546,7 +562,9 @@ class NowPlaying:
         else:
             await self.mc.set_status(self.last_status, self.last_emoji)
 
-    async def on_playback_status_change(self, pw: PlayerWatcher, new_status: PlaybackStatus):
+    async def on_playback_status_change(
+        self, pw: PlayerWatcher, new_status: PlaybackStatus
+    ):
         if not self.cached_metadata:
             self.cached_metadata = await pw.get_metadata()
 
